@@ -1,0 +1,86 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard | CyberShield</title>
+    <link rel="stylesheet" href="/auth.css">
+    <style>
+        .dashboard-card {
+            width: 100%;
+            max-width: 650px;
+            padding: 35px;
+            background: #0d1b2d;
+            border: 1px solid rgba(32, 214, 194, 0.2);
+            border-radius: 14px;
+        }
+
+        .dashboard-card p {
+            color: #9aabc0;
+            margin-top: 15px;
+            line-height: 1.7;
+        }
+
+        .logout-button {
+            margin-top: 25px;
+            padding: 12px 22px;
+            border: none;
+            border-radius: 7px;
+            background: #20d6c2;
+            color: #041b20;
+            font-weight: bold;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="auth-container">
+        <a href="/" class="brand">✦ Cyber<span>Shield</span></a>
+
+        <div class="dashboard-card">
+            <h1>Welcome, <span id="userName">User</span>!</h1>
+
+            <p>
+                You have successfully logged into the CyberShield portal.
+                The complaint registration and case tracking modules
+                will be developed in the upcoming stages.
+            </p>
+
+            <button class="logout-button" id="logoutButton">
+                Logout
+            </button>
+
+            <p id="message" role="status"></p>
+        </div>
+    </div>
+
+    <script>
+        async function loadUser() {
+            const response = await fetch("/api/me");
+
+            if (!response.ok) {
+                window.location.href = "/login";
+                return;
+            }
+
+            const data = await response.json();
+            document.getElementById("userName").textContent = data.name;
+        }
+
+        document.getElementById("logoutButton").addEventListener("click", async function() {
+            const response = await fetch("/api/logout", {
+                method: "POST"
+            });
+
+            if (response.ok) {
+                window.location.href = "/login";
+            }
+        });
+
+        loadUser();
+    </script>
+
+</body>
+</html>

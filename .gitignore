@@ -9,6 +9,9 @@ __pycache__/
 # Distribution / packaging
 .Python
 venv/
+__pycache__/
+*.pyc
+.env
 build/
 develop-eggs/
 dist/
