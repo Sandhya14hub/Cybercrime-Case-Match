@@ -43,6 +43,36 @@
 
                 <p id="message"></p>
 
+<div id="aiResult" style="
+    display: none;
+    margin-top: 20px;
+    padding: 15px;
+    border: 1px solid #20d6c2;
+    border-radius: 10px;
+    color: white;
+">
+
+    <h3>AI Complaint Analysis</h3>
+
+    <p>
+        Selected Category:
+        <strong id="selectedCategory"></strong>
+    </p>
+
+    <p>
+        AI Predicted Category:
+        <strong id="predictedCategory"></strong>
+    </p>
+
+    <p>
+        AI Confidence:
+        <strong id="aiConfidence"></strong>
+    </p>
+
+    <p id="aiWarning" style="color: #ffb347;"></p>
+
+</div>
+
             </form>
 
             <a href="/dashboard">Back to Dashboard</a>
@@ -50,42 +80,77 @@
     </div>
 
     <script>
-        const form = document.getElementById("complaintForm");
+       
+const form = document.getElementById("complaintForm");
 
-        form.addEventListener("submit", async function(event) {
-            event.preventDefault();
+form.addEventListener("submit", async function(event) {
+    event.preventDefault();
 
-            const complaintData = {
-                category: document.getElementById("category").value,
-                incident_date: document.getElementById("incident_date").value,
-                description: document.getElementById("description").value.trim()
-            };
+    const complaintData = {
+        category: document.getElementById("category").value,
+        incident_date: document.getElementById("incident_date").value,
+        description: document.getElementById("description").value.trim()
+    };
 
-            const message = document.getElementById("message");
+    const message = document.getElementById("message");
+    const aiResult = document.getElementById("aiResult");
 
-            try {
-                const response = await fetch("/api/complaints", {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json"
-                    },
-                    body: JSON.stringify(complaintData)
-                });
+    // Hide previous AI result
+    aiResult.style.display = "none";
+    message.textContent = "Submitting complaint...";
 
-                const result = await response.json();
-
-                message.textContent = result.message;
-                message.style.color = response.ok ? "#20d6c2" : "#ff7070";
-
-                if (response.ok) {
-                    form.reset();
-                }
-
-            } catch (error) {
-                message.textContent = "Something went wrong. Please try again.";
-                message.style.color = "#ff7070";
-            }
+    try {
+        const response = await fetch("/api/complaints", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(complaintData)
         });
+
+        const result = await response.json();
+
+        message.textContent = result.message;
+        message.style.color = response.ok ? "#20d6c2" : "#ff7070";
+
+        if (response.ok) {
+
+            // Display AI prediction
+            document.getElementById("selectedCategory").textContent =
+                result.selected_category;
+
+            document.getElementById("predictedCategory").textContent =
+                result.ai_predicted_category;
+
+            document.getElementById("aiConfidence").textContent =
+                result.ai_confidence + "%";
+
+            // Low confidence warning
+            const warning = document.getElementById("aiWarning");
+
+            if (result.ai_confidence < 50) {
+                warning.textContent =
+                    "Low confidence. Manual review is recommended.";
+            } else {
+                warning.textContent =
+                    "AI prediction is a suggestion and requires review.";
+            }
+
+            aiResult.style.display = "block";
+
+            form.reset();
+        }
+
+    } catch (error) {
+        message.textContent =
+            "Something went wrong. Please try again.";
+
+        message.style.color = "#ff7070";
+
+        console.error(error);
+    }
+});
+
     </script>
 
 </body>

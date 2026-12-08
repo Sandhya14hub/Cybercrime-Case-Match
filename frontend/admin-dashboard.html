@@ -277,6 +277,16 @@ async function loadComplaints() {
 
             const category = document.createElement("p");
             category.textContent = "Category: " + complaint.category;
+            const aiCategory = document.createElement("p");
+aiCategory.textContent =
+    "AI Predicted Category: " + (complaint.ai_category || "Not Available");
+
+const aiConfidence = document.createElement("p");
+aiConfidence.textContent =
+    "AI Confidence: " +
+    (complaint.ai_confidence != null
+        ? complaint.ai_confidence + "%"
+        : "Not Available");
 
             const description = document.createElement("p");
             description.textContent = "Description: " + complaint.description;
@@ -340,6 +350,8 @@ loadComplaints();
     name,
     email,
     category,
+    aiCategory,
+    aiConfidence,
     description,
     date,
     status,
@@ -376,6 +388,10 @@ async function logout() {
 
 
 loadComplaints();
+document.addEventListener("DOMContentLoaded", function () {
+    loadStatistics();
+    loadComplaints();
+});
 
 </script>
 

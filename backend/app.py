@@ -1,7 +1,23 @@
-
+import joblib
 import os
 import sqlite3
 from functools import wraps
+# -------------------------------
+# AI Model Loading
+# -------------------------------
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+MODEL_PATH = os.path.join(
+    BASE_DIR,
+    "ml",
+    "cybercrime_model.pkl"
+)
+
+ai_model = joblib.load(MODEL_PATH)
+
+print("AI Model loaded successfully!")
+
 
 from flask import (
     Flask,
@@ -409,6 +425,7 @@ def admin_logout():
 # Submit Cybercrime Complaint
 # -------------------------------
 
+
 @app.route("/api/complaints", methods=["POST"])
 @login_required
 def submit_complaint():
@@ -420,101 +437,104 @@ def submit_complaint():
     incident_date = data.get("incident_date", "").strip()
 
     if not category or not description or not incident_date:
-
         return jsonify({
             "message": "Please fill all complaint fields."
         }), 400
 
     if len(description) < 20:
-
         return jsonify({
             "message": "Description must contain at least 20 characters."
         }), 400
+    
+
+    # -------------------------------
+    # AI Complaint Category Prediction
+    # -------------------------------
+
+    predicted_category = ai_model.predict([description])[0]
+
+    prediction_probabilities = ai_model.predict_proba([description])[0]
+
+    confidence = round(
+        float(max(prediction_probabilities)) * 100, 2
+    )
+
+    # -------------------------------
+    # Database Connection
+    # -------------------------------
 
     connection = get_db_connection()
 
+    # Add AI category column if it does not exist
+    columns = connection.execute(
+        "PRAGMA table_info(complaints)"
+    ).fetchall()
+
+    column_names = [column["name"] for column in columns]
+
+    if "ai_category" not in column_names:
+        connection.execute("""
+        ALTER TABLE complaints
+        ADD COLUMN ai_category TEXT
+    """)
+
+    if "ai_confidence" not in column_names:
+        connection.execute("""
+        ALTER TABLE complaints
+        ADD COLUMN ai_confidence REAL
+    """)
+
+    # -------------------------------
+    # Save Complaint
+    # -------------------------------
+
     connection.execute("""
-        INSERT INTO complaints (
-            user_id,
-            category,
-            description,
-            incident_date
-        )
-        VALUES (?, ?, ?, ?)
-    """, (
-        session["user_id"],
-        category,
-        description,
-        incident_date
-    ))
+    INSERT INTO complaints (
+        user_id, category, ai_category, ai_confidence,
+        description, incident_date
+    ) VALUES (?, ?, ?, ?, ?, ?)
+""", (
+    session["user_id"],
+    category,
+    predicted_category,
+    confidence,
+    description,
+    incident_date
+))
 
     connection.commit()
     connection.close()
 
     return jsonify({
-        "message": "Complaint submitted successfully!"
+        "message": "Complaint submitted successfully!",
+        "selected_category": category,
+        "ai_predicted_category": predicted_category,
+        "ai_confidence": confidence
     }), 201
 
-
 # -------------------------------
-# View My Complaints
-# -------------------------------
-
-@app.route("/api/my-complaints")
-@login_required
-def my_complaints():
-
-    connection = get_db_connection()
-
-    complaints = connection.execute("""
-        SELECT
-            id,
-            category,
-            description,
-            incident_date,
-            status,
-            created_at
-        FROM complaints
-        WHERE user_id = ?
-        ORDER BY id DESC
-    """, (session["user_id"],)).fetchall()
-
-    connection.close()
-
-    return jsonify([
-        dict(complaint) for complaint in complaints
-    ])
-# -------------------------------
-# Admin - View All Complaints
+# Admin - Get All Complaints
 # -------------------------------
 
-@app.route("/api/admin/complaints")
+@app.route("/api/admin/complaints", methods=["GET"])
 @admin_required
-def admin_view_complaints():
+def admin_complaints_api():
 
     connection = get_db_connection()
 
     complaints = connection.execute("""
         SELECT
-            complaints.id,
-            users.name,
-            users.email,
-            complaints.category,
-            complaints.description,
-            complaints.incident_date,
-            complaints.status,
-            complaints.created_at
-        FROM complaints
-        JOIN users
-        ON complaints.user_id = users.id
-        ORDER BY complaints.id DESC
+            c.*,
+            u.name,
+            u.email
+        FROM complaints c
+        JOIN users u ON c.user_id = u.id
+        ORDER BY c.created_at DESC
     """).fetchall()
 
     connection.close()
 
-    return jsonify([
-        dict(complaint) for complaint in complaints
-    ])
+    return jsonify([dict(row) for row in complaints])
 
 # -------------------------------
 # Admin - Update Complaint Status
@@ -525,7 +545,6 @@ def admin_view_complaints():
 def update_complaint_status(complaint_id):
 
     data = request.get_json(silent=True) or {}
-
     status = data.get("status", "").strip()
 
     allowed_statuses = [
@@ -548,26 +567,24 @@ def update_complaint_status(complaint_id):
 
     if complaint is None:
         connection.close()
-
         return jsonify({
             "message": "Complaint not found."
         }), 404
 
-    connection.execute("""
-        UPDATE complaints
-        SET status = ?
-        WHERE id = ?
-    """, (status, complaint_id))
+    connection.execute(
+        "UPDATE complaints SET status = ? WHERE id = ?",
+        (status, complaint_id)
+    )
 
     connection.commit()
     connection.close()
 
     return jsonify({
-        "message": "Complaint status updated successfully."
-    })
+        "message": "Complaint status updated successfully!"
+    }), 200
 
 # -------------------------------
-# Admin - Dashboard Statistics
+# Admin Dashboard Statistics
 # -------------------------------
 
 @app.route("/api/admin/statistics")
@@ -603,7 +620,6 @@ def admin_statistics():
         "under_review": under_review,
         "resolved": resolved
     })
-
 
 # -------------------------------
 # Run Flask Application
