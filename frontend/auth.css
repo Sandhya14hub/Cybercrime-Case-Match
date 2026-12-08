@@ -129,3 +129,28 @@ form button:hover {
         padding: 25px 20px;
     }
 }
+
+form select,
+form textarea {
+    width: 100%;
+    padding: 13px;
+    margin: 8px 0 18px;
+    color: white;
+    background: #07111f;
+    border: 1px solid #263a50;
+    border-radius: 7px;
+    outline: none;
+    font-family: Arial, sans-serif;
+    font-size: 14px;
+    box-sizing: border-box;
+}
+
+form select:focus,
+form textarea:focus {
+    border-color: #20d6c2;
+}
+
+form textarea {
+    resize: vertical;
+    line-height: 1.6;
+}

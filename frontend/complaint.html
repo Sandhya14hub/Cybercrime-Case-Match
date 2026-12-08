@@ -1,0 +1,92 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Submit Complaint | CyberShield</title>
+    <link rel="stylesheet" href="auth.css">
+</head>
+<body>
+
+    <div class="auth-container">
+        <div class="auth-box">
+            <h1>Submit Complaint</h1>
+            <p>Provide details about the cybercrime incident.</p>
+
+            <form id="complaintForm">
+
+                <label for="category">Complaint Category</label>
+                <select id="category" required>
+                    <option value="">Select Category</option>
+                    <option value="Online Financial Fraud">Online Financial Fraud</option>
+                    <option value="Phishing">Phishing</option>
+                    <option value="Identity Theft">Identity Theft</option>
+                    <option value="Cyber Bullying">Cyber Bullying</option>
+                    <option value="Social Media Fraud">Social Media Fraud</option>
+                    <option value="Other">Other</option>
+                </select>
+
+                <label for="incident_date">Incident Date</label>
+                <input type="date" id="incident_date" required>
+
+                <label for="description">Complaint Description</label>
+                <textarea
+                    id="description"
+                    rows="6"
+                    minlength="20"
+                    placeholder="Describe what happened..."
+                    required
+                ></textarea>
+
+                <button type="submit">Submit Complaint</button>
+
+                <p id="message"></p>
+
+            </form>
+
+            <a href="/dashboard">Back to Dashboard</a>
+        </div>
+    </div>
+
+    <script>
+        const form = document.getElementById("complaintForm");
+
+        form.addEventListener("submit", async function(event) {
+            event.preventDefault();
+
+            const complaintData = {
+                category: document.getElementById("category").value,
+                incident_date: document.getElementById("incident_date").value,
+                description: document.getElementById("description").value.trim()
+            };
+
+            const message = document.getElementById("message");
+
+            try {
+                const response = await fetch("/api/complaints", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify(complaintData)
+                });
+
+                const result = await response.json();
+
+                message.textContent = result.message;
+                message.style.color = response.ok ? "#20d6c2" : "#ff7070";
+
+                if (response.ok) {
+                    form.reset();
+                }
+
+            } catch (error) {
+                message.textContent = "Something went wrong. Please try again.";
+                message.style.color = "#ff7070";
+            }
+        });
+    </script>
+
+</body>
+</html>
