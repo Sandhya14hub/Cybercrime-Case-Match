@@ -45,7 +45,6 @@ app = Flask(
     static_url_path=""
 )
 
-# Development secret
 app.secret_key = os.environ.get(
     "SECRET_KEY",
     "change-this-development-secret"
@@ -71,7 +70,6 @@ def create_table():
 
     connection = get_db_connection()
 
-    # Users Table
     connection.execute("""
         CREATE TABLE IF NOT EXISTS users (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -81,7 +79,6 @@ def create_table():
         )
     """)
 
-    # Complaints Table
     connection.execute("""
         CREATE TABLE IF NOT EXISTS complaints (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -95,6 +92,28 @@ def create_table():
         )
     """)
 
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS admins (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            email TEXT NOT NULL UNIQUE,
+            password TEXT NOT NULL
+        )
+    """)
+
+    admin = connection.execute(
+        "SELECT id FROM admins WHERE email = ?",
+        ("admin@cybershield.com",)
+    ).fetchone()
+
+    if admin is None:
+
+        hashed_password = generate_password_hash("Admin@123")
+
+        connection.execute("""
+            INSERT INTO admins (email, password)
+            VALUES (?, ?)
+        """, ("admin@cybershield.com", hashed_password))
+
     connection.commit()
     connection.close()
 
@@ -103,7 +122,7 @@ create_table()
 
 
 # -------------------------------
-# Login Required Decorator
+# User Login Required Decorator
 # -------------------------------
 
 def login_required(function):
@@ -120,50 +139,86 @@ def login_required(function):
 
 
 # -------------------------------
+# Admin Login Required Decorator
+# -------------------------------
+
+def admin_required(function):
+
+    @wraps(function)
+    def wrapper(*args, **kwargs):
+
+        if "admin_id" not in session:
+            return redirect("/admin-login")
+
+        return function(*args, **kwargs)
+
+    return wrapper
+
+
+# -------------------------------
 # Frontend Page Routes
 # -------------------------------
 
-# Home Page
 @app.route("/")
 def home():
+
     return send_from_directory(
         FRONTEND_FOLDER,
         "index.html"
     )
 
 
-# Login Page
 @app.route("/login")
 def login_page():
+
     return send_from_directory(
         FRONTEND_FOLDER,
         "login.html"
     )
 
 
-# Register Page
 @app.route("/register")
 def register_page():
+
     return send_from_directory(
         FRONTEND_FOLDER,
         "register.html"
     )
 
 
-# Dashboard Page
+@app.route("/admin-login")
+def admin_login_page():
+
+    return send_from_directory(
+        FRONTEND_FOLDER,
+        "admin-login.html"
+    )
+
+
+@app.route("/admin-dashboard")
+@admin_required
+def admin_dashboard_page():
+
+    return send_from_directory(
+        FRONTEND_FOLDER,
+        "admin-dashboard.html"
+    )
+
+
 @app.route("/dashboard")
 @login_required
 def dashboard_page():
+
     return send_from_directory(
         FRONTEND_FOLDER,
         "dashboard.html"
     )
 
 
-# Complaint Page
 @app.route("/complaint")
 @login_required
 def complaint_page():
+
     return send_from_directory(
         FRONTEND_FOLDER,
         "complaint.html"
@@ -184,11 +239,13 @@ def register():
     password = data.get("password", "")
 
     if not name or not email or not password:
+
         return jsonify({
             "message": "Please fill all fields."
         }), 400
 
     if len(password) < 8:
+
         return jsonify({
             "message": "Password must contain at least 8 characters."
         }), 400
@@ -225,7 +282,7 @@ def register():
 # -------------------------------
 
 @app.route("/api/login", methods=["POST"])
-def login():
+def user_login():
 
     data = request.get_json(silent=True) or {}
 
@@ -234,10 +291,10 @@ def login():
 
     connection = get_db_connection()
 
-    user = connection.execute("""
-        SELECT * FROM users
-        WHERE email = ?
-    """, (email,)).fetchone()
+    user = connection.execute(
+        "SELECT * FROM users WHERE email = ?",
+        (email,)
+    ).fetchone()
 
     connection.close()
 
@@ -249,12 +306,58 @@ def login():
             "message": "Invalid email or password."
         }), 401
 
+    session.clear()
     session["user_id"] = user["id"]
     session["user_name"] = user["name"]
 
     return jsonify({
         "message": "Login successful.",
         "redirect": "/dashboard"
+    })
+
+
+# -------------------------------
+# Admin Login API
+# -------------------------------
+
+@app.route("/api/admin-login", methods=["POST"])
+def admin_login():
+
+    data = request.get_json(silent=True) or {}
+
+    email = data.get("email", "").strip().lower()
+    password = data.get("password", "")
+
+    if not email or not password:
+
+        return jsonify({
+            "message": "Please enter email and password."
+        }), 400
+
+    connection = get_db_connection()
+
+    admin = connection.execute(
+        "SELECT * FROM admins WHERE email = ?",
+        (email,)
+    ).fetchone()
+
+    connection.close()
+
+    if admin is None or not check_password_hash(
+        admin["password"], password
+    ):
+
+        return jsonify({
+            "message": "Invalid admin email or password."
+        }), 401
+
+    session.clear()
+    session["admin_id"] = admin["id"]
+    session["admin_email"] = admin["email"]
+
+    return jsonify({
+        "message": "Admin login successful.",
+        "redirect": "/admin-dashboard"
     })
 
 
@@ -283,6 +386,22 @@ def logout():
     return jsonify({
         "message": "Logged out successfully.",
         "redirect": "/login"
+    })
+
+
+# -------------------------------
+# Admin Logout API
+# -------------------------------
+
+@app.route("/api/admin-logout", methods=["POST"])
+def admin_logout():
+
+    session.pop("admin_id", None)
+    session.pop("admin_email", None)
+
+    return jsonify({
+        "message": "Admin logged out successfully.",
+        "redirect": "/admin-login"
     })
 
 
@@ -365,6 +484,125 @@ def my_complaints():
     return jsonify([
         dict(complaint) for complaint in complaints
     ])
+# -------------------------------
+# Admin - View All Complaints
+# -------------------------------
+
+@app.route("/api/admin/complaints")
+@admin_required
+def admin_view_complaints():
+
+    connection = get_db_connection()
+
+    complaints = connection.execute("""
+        SELECT
+            complaints.id,
+            users.name,
+            users.email,
+            complaints.category,
+            complaints.description,
+            complaints.incident_date,
+            complaints.status,
+            complaints.created_at
+        FROM complaints
+        JOIN users
+        ON complaints.user_id = users.id
+        ORDER BY complaints.id DESC
+    """).fetchall()
+
+    connection.close()
+
+    return jsonify([
+        dict(complaint) for complaint in complaints
+    ])
+
+# -------------------------------
+# Admin - Update Complaint Status
+# -------------------------------
+
+@app.route("/api/admin/update-status/<int:complaint_id>", methods=["POST"])
+@admin_required
+def update_complaint_status(complaint_id):
+
+    data = request.get_json(silent=True) or {}
+
+    status = data.get("status", "").strip()
+
+    allowed_statuses = [
+        "Submitted",
+        "Under Review",
+        "Resolved"
+    ]
+
+    if status not in allowed_statuses:
+        return jsonify({
+            "message": "Invalid complaint status."
+        }), 400
+
+    connection = get_db_connection()
+
+    complaint = connection.execute(
+        "SELECT id FROM complaints WHERE id = ?",
+        (complaint_id,)
+    ).fetchone()
+
+    if complaint is None:
+        connection.close()
+
+        return jsonify({
+            "message": "Complaint not found."
+        }), 404
+
+    connection.execute("""
+        UPDATE complaints
+        SET status = ?
+        WHERE id = ?
+    """, (status, complaint_id))
+
+    connection.commit()
+    connection.close()
+
+    return jsonify({
+        "message": "Complaint status updated successfully."
+    })
+
+# -------------------------------
+# Admin - Dashboard Statistics
+# -------------------------------
+
+@app.route("/api/admin/statistics")
+@admin_required
+def admin_statistics():
+
+    connection = get_db_connection()
+
+    total = connection.execute("""
+        SELECT COUNT(*) FROM complaints
+    """).fetchone()[0]
+
+    submitted = connection.execute("""
+        SELECT COUNT(*) FROM complaints
+        WHERE status = 'Submitted'
+    """).fetchone()[0]
+
+    under_review = connection.execute("""
+        SELECT COUNT(*) FROM complaints
+        WHERE status = 'Under Review'
+    """).fetchone()[0]
+
+    resolved = connection.execute("""
+        SELECT COUNT(*) FROM complaints
+        WHERE status = 'Resolved'
+    """).fetchone()[0]
+
+    connection.close()
+
+    return jsonify({
+        "total": total,
+        "submitted": submitted,
+        "under_review": under_review,
+        "resolved": resolved
+    })
 
 
 # -------------------------------

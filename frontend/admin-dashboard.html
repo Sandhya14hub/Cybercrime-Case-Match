@@ -1,0 +1,383 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard - CyberShield</title>
+    <link rel="stylesheet" href="auth.css">
+
+    <style>
+        .stats-container {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 15px;
+    margin: 20px 0;
+}
+
+.stat-card {
+    background: #172337;
+    border: 1px solid #26364d;
+    padding: 20px;
+    border-radius: 10px;
+    text-align: center;
+}
+
+.stat-card h3 {
+    color: #22d3ee;
+}
+
+.stat-card p {
+    font-size: 30px;
+    font-weight: bold;
+}
+
+/* Main Page */
+body {
+    background: #0b1120;
+    color: #e2e8f0;
+    font-family: Arial, sans-serif;
+    padding: 25px;
+    margin: 0;
+}
+
+.container {
+    max-width: 1200px;
+    margin: auto;
+}
+
+/* Header */
+.header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 15px;
+    margin-bottom: 30px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid #26364d;
+}
+
+h1 {
+    color: #22d3ee;
+    margin-bottom: 8px;
+}
+
+h2 {
+    color: #f8fafc;
+}
+
+/* Buttons */
+button {
+    background: #06b6d4;
+    color: #001018;
+    border: none;
+    padding: 11px 20px;
+    border-radius: 7px;
+    cursor: pointer;
+    font-weight: bold;
+    transition: 0.3s;
+}
+
+button:hover {
+    background: #0891b2;
+    color: white;
+}
+
+/* Statistics */
+.stats-container {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 18px;
+    margin: 25px 0;
+}
+
+.stat-card {
+    background: #172337;
+    border: 1px solid #26364d;
+    padding: 22px;
+    border-radius: 12px;
+    text-align: center;
+}
+
+.stat-card h3 {
+    color: #22d3ee;
+}
+
+.stat-card p {
+    font-size: 32px;
+    font-weight: bold;
+    margin: 10px 0;
+}
+
+/* Complaint Cards */
+.complaint-card {
+    background: #172337;
+    border: 1px solid #26364d;
+    padding: 22px;
+    border-radius: 12px;
+    margin: 18px 0;
+    overflow-wrap: anywhere;
+}
+
+.complaint-card h3 {
+    color: #22d3ee;
+    font-size: 20px;
+}
+
+.complaint-card p {
+    line-height: 1.6;
+    color: #cbd5e1;
+}
+
+/* Status */
+.status {
+    color: #4ade80 !important;
+    font-weight: bold;
+}
+
+/* Dropdown */
+select {
+    background: #0b1120;
+    color: white;
+    border: 1px solid #475569;
+    padding: 10px;
+    border-radius: 6px;
+    margin-right: 10px;
+}
+
+/* Responsive */
+@media (max-width: 600px) {
+    body {
+        padding: 12px;
+    }
+
+    .header {
+        align-items: flex-start;
+    }
+}
+
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <div class="header">
+        <div>
+            <h1>CyberShield Admin</h1>
+            <h2>Admin Dashboard</h2>
+        </div>
+
+        <button onclick="logout()">Logout</button>
+    </div>
+
+<h2>Dashboard Statistics</h2>
+
+<div class="stats-container">
+
+    <div class="stat-card">
+        <h3>Total Complaints</h3>
+        <p id="totalCount">0</p>
+    </div>
+
+    <div class="stat-card">
+        <h3>Submitted</h3>
+        <p id="submittedCount">0</p>
+    </div>
+
+    <div class="stat-card">
+        <h3>Under Review</h3>
+        <p id="reviewCount">0</p>
+    </div>
+
+    <div class="stat-card">
+        <h3>Resolved</h3>
+        <p id="resolvedCount">0</p>
+    </div>
+
+</div>
+
+    <h2>All Cybercrime Complaints</h2>
+
+    <p id="total"></p>
+
+    <p id="message"></p>
+
+    <div id="complaints">
+        Loading complaints...
+    </div>
+
+</div>
+
+<script>
+
+async function loadStatistics() {
+
+    const response = await fetch("/api/admin/statistics");
+
+    if (!response.ok) {
+        document.getElementById("message").textContent =
+            "Unable to load dashboard statistics.";
+        return;
+    }
+
+    const data = await response.json();
+
+    document.getElementById("totalCount").textContent = data.total;
+    document.getElementById("submittedCount").textContent = data.submitted;
+    document.getElementById("reviewCount").textContent = data.under_review;
+    document.getElementById("resolvedCount").textContent = data.resolved;
+}
+
+async function loadComplaints() {
+
+    const container = document.getElementById("complaints");
+    const message = document.getElementById("message");
+
+    try {
+
+        const response = await fetch("/api/admin/complaints");
+
+        if (response.status === 401 || response.redirected) {
+            window.location.href = "/admin-login";
+            return;
+        }
+
+        if (!response.ok) {
+            throw new Error("Unable to load complaints.");
+        }
+
+        const complaints = await response.json();
+
+        container.innerHTML = "";
+
+        document.getElementById("total").textContent =
+            "Total Complaints: " + complaints.length;
+
+        if (complaints.length === 0) {
+            container.textContent = "No complaints submitted yet.";
+            return;
+        }
+
+        complaints.forEach(complaint => {
+
+            const card = document.createElement("div");
+            card.className = "complaint-card";
+
+            const heading = document.createElement("h3");
+            heading.textContent = "Complaint #" + complaint.id;
+
+            const name = document.createElement("p");
+            name.textContent = "User: " + complaint.name;
+
+            const email = document.createElement("p");
+            email.textContent = "Email: " + complaint.email;
+
+            const category = document.createElement("p");
+            category.textContent = "Category: " + complaint.category;
+
+            const description = document.createElement("p");
+            description.textContent = "Description: " + complaint.description;
+
+            const date = document.createElement("p");
+            date.textContent = "Incident Date: " + complaint.incident_date;
+
+            const status = document.createElement("p");
+            status.className = "status";
+            status.textContent = "Status: " + complaint.status;
+
+            const created = document.createElement("p");
+            created.textContent = "Submitted On: " + complaint.created_at;
+
+const statusSelect = document.createElement("select");
+
+["Submitted", "Under Review", "Resolved"].forEach(option => {
+    const item = document.createElement("option");
+    item.value = option;
+    item.textContent = option;
+
+    if (option === complaint.status) {
+        item.selected = true;
+    }
+
+    statusSelect.appendChild(item);
+});
+
+const updateButton = document.createElement("button");
+updateButton.textContent = "Update Status";
+
+updateButton.addEventListener("click", async () => {
+
+    const response = await fetch(
+        `/api/admin/update-status/${complaint.id}`,
+        {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                status: statusSelect.value
+            })
+        }
+    );
+
+    const result = await response.json();
+
+    if (response.ok) {
+        alert(result.message);
+        loadStatistics();
+loadComplaints();
+    } else {
+        alert(result.message);
+    }
+
+});
+
+            card.append(
+    heading,
+    name,
+    email,
+    category,
+    description,
+    date,
+    status,
+    created,
+    statusSelect,
+    updateButton
+);
+
+            container.appendChild(card);
+
+        });
+
+    } catch (error) {
+
+        message.textContent = error.message;
+        container.textContent = "";
+
+    }
+
+}
+
+
+async function logout() {
+
+    const response = await fetch("/api/admin-logout", {
+        method: "POST"
+    });
+
+    if (response.ok) {
+        window.location.href = "/admin-login";
+    }
+
+}
+
+
+loadComplaints();
+
+</script>
+
+</body>
+</html>
