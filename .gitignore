@@ -12,6 +12,7 @@ venv/
 __pycache__/
 *.pyc
 .env
+database/users.db
 build/
 develop-eggs/
 dist/

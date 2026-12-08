@@ -6,14 +6,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dashboard | CyberShield</title>
     <link rel="stylesheet" href="/auth.css">
+
     <style>
         .dashboard-card {
             width: 100%;
-            max-width: 650px;
+            max-width: 850px;
             padding: 35px;
             background: #0d1b2d;
             border: 1px solid rgba(32, 214, 194, 0.2);
             border-radius: 14px;
+            box-sizing: border-box;
         }
 
         .dashboard-card p {
@@ -22,8 +24,9 @@
             line-height: 1.7;
         }
 
-        .logout-button {
-            margin-top: 25px;
+        .logout-button,
+        .action-button {
+            margin-top: 20px;
             padding: 12px 22px;
             border: none;
             border-radius: 7px;
@@ -31,55 +34,231 @@
             color: #041b20;
             font-weight: bold;
             cursor: pointer;
+            text-decoration: none;
+            display: inline-block;
+        }
+
+        .action-button.secondary {
+            background: #18334b;
+            color: white;
+            border: 1px solid #20d6c2;
+        }
+
+        .complaint-section {
+            margin-top: 35px;
+        }
+
+        .complaint-card {
+            background: #10253a;
+            border: 1px solid #263a50;
+            border-radius: 9px;
+            padding: 18px;
+            margin-top: 15px;
+        }
+
+        .complaint-card h3 {
+            color: #20d6c2;
+            margin-bottom: 10px;
+        }
+
+        .complaint-card p {
+            margin: 7px 0;
+            overflow-wrap: anywhere;
+        }
+
+        .status {
+            color: #20d6c2;
+            font-weight: bold;
+        }
+
+        #complaintList {
+            margin-top: 15px;
+        }
+
+        @media (max-width: 600px) {
+            .dashboard-card {
+                padding: 22px;
+            }
         }
     </style>
 </head>
+
 <body>
 
     <div class="auth-container">
+
         <a href="/" class="brand">✦ Cyber<span>Shield</span></a>
 
         <div class="dashboard-card">
-            <h1>Welcome, <span id="userName">User</span>!</h1>
+
+            <h1>
+                Welcome, <span id="userName">User</span>!
+            </h1>
 
             <p>
-                You have successfully logged into the CyberShield portal.
-                The complaint registration and case tracking modules
-                will be developed in the upcoming stages.
+                Welcome to the CyberShield portal.
+                Manage your cybercrime complaints from here.
             </p>
+
+            <div>
+                <a href="/complaint" class="action-button">
+                    + Submit Complaint
+                </a>
+
+                <button class="action-button secondary" id="viewComplaints">
+                    My Complaints
+                </button>
+            </div>
+
+            <div class="complaint-section">
+
+                <h2>My Complaints</h2>
+
+                <p>
+                    View the complaints submitted through your account.
+                </p>
+
+                <div id="complaintList">
+                    <p>Click My Complaints to view your records.</p>
+                </div>
+
+            </div>
 
             <button class="logout-button" id="logoutButton">
                 Logout
             </button>
 
             <p id="message" role="status"></p>
+
         </div>
+
     </div>
 
     <script>
+
+        // Load logged-in user
         async function loadUser() {
-            const response = await fetch("/api/me");
 
-            if (!response.ok) {
-                window.location.href = "/login";
-                return;
+            try {
+                const response = await fetch("/api/me");
+
+                if (!response.ok) {
+                    window.location.href = "/login";
+                    return;
+                }
+
+                const data = await response.json();
+
+                document.getElementById("userName").textContent = data.name;
+
+            } catch (error) {
+                document.getElementById("message").textContent =
+                    "Unable to load user details.";
             }
-
-            const data = await response.json();
-            document.getElementById("userName").textContent = data.name;
         }
 
-        document.getElementById("logoutButton").addEventListener("click", async function() {
-            const response = await fetch("/api/logout", {
-                method: "POST"
+
+        // Load user's complaints
+        async function loadComplaints() {
+
+            const list = document.getElementById("complaintList");
+
+            list.textContent = "Loading complaints...";
+
+            try {
+
+                const response = await fetch("/api/my-complaints");
+
+                if (response.status === 401 || response.redirected) {
+                    window.location.href = "/login";
+                    return;
+                }
+
+                if (!response.ok) {
+                    list.textContent = "Unable to load complaints.";
+                    return;
+                }
+
+                const complaints = await response.json();
+
+                list.replaceChildren();
+
+                if (complaints.length === 0) {
+                    list.textContent = "No complaints submitted yet.";
+                    return;
+                }
+
+                complaints.forEach(function(item) {
+
+                    const card = document.createElement("div");
+                    card.className = "complaint-card";
+
+                    const title = document.createElement("h3");
+                    title.textContent = "Complaint #" + item.id;
+
+                    const category = document.createElement("p");
+                    category.textContent = "Category: " + item.category;
+
+                    const incidentDate = document.createElement("p");
+                    incidentDate.textContent =
+                        "Incident Date: " + item.incident_date;
+
+                    const status = document.createElement("p");
+                    status.className = "status";
+                    status.textContent = "Status: " + item.status;
+
+                    const description = document.createElement("p");
+                    description.textContent =
+                        "Description: " + item.description;
+
+                    const created = document.createElement("p");
+                    created.textContent =
+                        "Submitted On: " + item.created_at;
+
+                    card.append(
+                        title,
+                        category,
+                        incidentDate,
+                        status,
+                        description,
+                        created
+                    );
+
+                    list.appendChild(card);
+
+                });
+
+            } catch (error) {
+
+                list.textContent =
+                    "Something went wrong while loading complaints.";
+
+            }
+        }
+
+
+        // View complaints button
+        document.getElementById("viewComplaints")
+            .addEventListener("click", loadComplaints);
+
+
+        // Logout
+        document.getElementById("logoutButton")
+            .addEventListener("click", async function() {
+
+                const response = await fetch("/api/logout", {
+                    method: "POST"
+                });
+
+                if (response.ok) {
+                    window.location.href = "/login";
+                }
+
             });
 
-            if (response.ok) {
-                window.location.href = "/login";
-            }
-        });
 
         loadUser();
+
     </script>
 
 </body>
